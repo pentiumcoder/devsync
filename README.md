@@ -179,8 +179,8 @@ check that it can serve requests.
 
 ## AI development experience
 
-Most of this project was written with Claude Code, which also suggested the prompt and reviewed the
-result for the Code0 task below.
+Most of this project was written with Claude Code, which also suggested the prompts and reviewed the
+results for the Code0 tasks below.
 
 ### Code0
 
@@ -192,4 +192,15 @@ Code0 was used with Claude as its AI provider.
    given access to the audit log on purpose. Before these tests existed, nothing failed, which showed
    the gap. With them in place, a test failed as it should. The change was then undone.
 
-More tasks will be added here as they happen.
+2. **Understanding the webhook flow.** Code0 traced a GitHub webhook from arrival to notification and
+   named the files involved. Most of it was right. Checking its answer against
+   [job-queue.ts](apps/api/src/modules/jobs/job-queue.ts) showed that it had one schedule wrong: lost
+   work is recovered every minute, not every hour. A review with Claude Code found three smaller
+   mistakes, such as a claim that two jobs could never process the same event at once. No code was
+   changed.
+
+3. **Refactoring the Members page.** Code0 moved
+   [members-page.tsx](apps/web/src/features/members/members-page.tsx) onto the list component that
+   other pages share, which removed a second copy of the loading, error and paging code. To verify
+   it, the list was checked in the running app, a role was changed and a member was removed. Both
+   changes appeared in the audit log. The page works as before.
