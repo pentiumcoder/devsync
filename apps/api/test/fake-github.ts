@@ -96,7 +96,8 @@ interface PlannedFailure {
   times: number;
 }
 
-let nextId = 1000;
+// Starts from the clock, because the browser tests' database keeps the IDs of earlier runs.
+let nextId = Date.now();
 const newId = () => nextId++;
 
 /** A time this many minutes before now, in GitHub's format of whole seconds. */

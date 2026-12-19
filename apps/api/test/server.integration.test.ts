@@ -9,7 +9,8 @@ const env = {
   PORT: '0',
   MONGODB_URI:
     process.env.TEST_MONGODB_URI ?? 'mongodb://127.0.0.1:27018/devsync_test?directConnection=true',
-  REDIS_URL: process.env.TEST_REDIS_URL ?? 'redis://127.0.0.1:6380',
+  // Database 2, because this starts a job worker that would take an open app's jobs.
+  REDIS_URL: process.env.TEST_REDIS_URL ?? 'redis://127.0.0.1:6380/2',
 };
 // Port 1 is reserved, so nothing answers there.
 const unreachable = {

@@ -44,7 +44,8 @@ export default defineConfig({
         MONGODB_URI:
           process.env.TEST_MONGODB_URI ??
           'mongodb://127.0.0.1:27018/devsync_e2e?directConnection=true',
-        REDIS_URL: process.env.TEST_REDIS_URL ?? 'redis://127.0.0.1:6380',
+        // Database 1, so that an app running on this computer does not take the tests' jobs.
+        REDIS_URL: process.env.TEST_REDIS_URL ?? 'redis://127.0.0.1:6380/1',
         GITHUB_APP_ID: '42',
         GITHUB_APP_SLUG: 'devsync-test',
         GITHUB_APP_PRIVATE_KEY: githubKey,

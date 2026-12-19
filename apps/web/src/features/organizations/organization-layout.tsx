@@ -43,10 +43,7 @@ export function OrganizationLayout() {
           This is sample data for trying DevSync. None of it is real.
         </p>
       )}
-      <nav
-        aria-label="Organization"
-        className="mt-3 flex gap-6 overflow-x-auto border-b border-line"
-      >
+      <nav aria-label="Organization" className="mt-3 flex flex-wrap gap-x-6 border-b border-line">
         {pages
           .filter(({ permission }) => can(organization.role, permission))
           .map(({ to, label }) => (
@@ -54,7 +51,7 @@ export function OrganizationLayout() {
               key={to}
               to={to}
               end={to === '.'}
-              className="border-b-2 border-transparent px-0.5 py-2 whitespace-nowrap text-muted -outline-offset-2 hover:text-ink aria-[current=page]:border-brand aria-[current=page]:font-medium aria-[current=page]:text-ink"
+              className="border-b-2 border-transparent px-0.5 py-2 whitespace-nowrap text-muted hover:text-ink aria-[current=page]:border-brand aria-[current=page]:font-medium aria-[current=page]:text-ink"
             >
               {label}
             </NavLink>
