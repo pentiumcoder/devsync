@@ -21,6 +21,8 @@ export default defineConfig({
       env: {
         NODE_ENV: 'production',
         PORT: String(API_PORT),
+        // Every test signs up new users from the same address.
+        AUTH_RATE_LIMIT: '1000',
         MONGODB_URI:
           process.env.TEST_MONGODB_URI ??
           'mongodb://127.0.0.1:27018/devsync_e2e?directConnection=true',

@@ -1,5 +1,6 @@
 import type { ErrorResponse } from '@devsync/shared';
 import type { ErrorRequestHandler, RequestHandler } from 'express';
+import { isDatabaseUnavailable } from '../infrastructure/mongoose.js';
 
 /** An expected failure whose message is safe to show to the client. */
 export class AppError extends Error {
@@ -7,14 +8,23 @@ export class AppError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    readonly fields?: ErrorResponse['error']['fields'],
   ) {
     super(message);
     this.name = 'AppError';
   }
 }
 
+export function notFound(): AppError {
+  return new AppError(404, 'NOT_FOUND', 'The requested resource does not exist.');
+}
+
+export function forbidden(): AppError {
+  return new AppError(403, 'FORBIDDEN', 'You do not have permission to do this.');
+}
+
 export const notFoundHandler: RequestHandler = () => {
-  throw new AppError(404, 'NOT_FOUND', 'The requested resource does not exist.');
+  throw notFound();
 };
 
 export const errorHandler: ErrorRequestHandler = (error: unknown, req, res, next) => {
@@ -25,9 +35,13 @@ export const errorHandler: ErrorRequestHandler = (error: unknown, req, res, next
   const appError = toAppError(error);
   if (appError.status >= 500) req.log.error({ err: error }, 'Request failed');
 
-  const requestId = typeof req.id === 'string' ? req.id : 'unknown';
   const body: ErrorResponse = {
-    error: { code: appError.code, message: appError.message, requestId },
+    error: {
+      code: appError.code,
+      message: appError.message,
+      requestId: typeof req.id === 'string' ? req.id : 'unknown',
+      ...(appError.fields && { fields: appError.fields }),
+    },
   };
   res.status(appError.status).json(body);
 };
@@ -42,6 +56,13 @@ function toAppError(error: unknown): AppError {
   }
   if (type === 'entity.too.large') {
     return new AppError(413, 'PAYLOAD_TOO_LARGE', 'The request body is too large.');
+  }
+  if (isDatabaseUnavailable(error)) {
+    return new AppError(
+      503,
+      'SERVICE_UNAVAILABLE',
+      'The service is temporarily unavailable. Please try again shortly.',
+    );
   }
   return new AppError(500, 'INTERNAL_ERROR', 'Something went wrong. Please try again.');
 }

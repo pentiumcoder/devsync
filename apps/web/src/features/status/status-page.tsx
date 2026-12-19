@@ -1,6 +1,7 @@
-import type { DependencyStatus } from '@devsync/shared';
+import { readinessSchema, type DependencyStatus } from '@devsync/shared';
 import { useQuery } from '@tanstack/react-query';
-import { getReadiness } from '../../lib/api-client';
+import { Button } from '../../components/button';
+import { request } from '../../lib/api-client';
 
 const REFRESH_INTERVAL_MS = 15_000;
 
@@ -12,8 +13,10 @@ const dependencyLabels: Record<DependencyStatus['name'], { title: string; purpos
 export function StatusPage() {
   const { data, isPending, isError, isFetching, refetch } = useQuery({
     queryKey: ['readiness'],
-    queryFn: ({ signal }) => getReadiness(signal),
+    // 503 is a normal answer here: its body says which service is down.
+    queryFn: ({ signal }) => request(readinessSchema, '/health/ready', { signal, accept: [503] }),
     refetchInterval: REFRESH_INTERVAL_MS,
+    staleTime: 0,
     retry: false,
   });
 
@@ -24,14 +27,14 @@ export function StatusPage() {
           <h1 className="text-2xl font-semibold">System status</h1>
           <p className="mt-1 text-muted">Live checks of the services DevSync depends on.</p>
         </div>
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          className="min-w-32"
           onClick={() => void refetch()}
           disabled={isFetching}
-          className="min-w-32 rounded-md border border-line bg-surface px-4 py-2 font-medium hover:border-muted disabled:text-muted"
         >
           {isFetching ? 'Checking…' : 'Check again'}
-        </button>
+        </Button>
       </div>
 
       <div className="mt-8">

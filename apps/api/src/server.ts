@@ -18,7 +18,7 @@ export async function startServer(config: Config, logger: Logger): Promise<Runni
   const redis = startRedis(config.REDIS_URL, logger);
   const closeDependencies = () => Promise.all([mongo.close(), redis.close()]);
 
-  const server = createServer(createApp({ logger, probes: [mongo.probe, redis.probe] }));
+  const server = createServer(createApp({ config, logger, probes: [mongo.probe, redis.probe] }));
   try {
     server.listen(config.PORT, config.HOST);
     await once(server, 'listening');

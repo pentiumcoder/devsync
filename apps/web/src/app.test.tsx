@@ -1,30 +1,40 @@
-import type { Readiness } from '@devsync/shared';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
+import type { Organization, Readiness, Role, User } from '@devsync/shared';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { App } from './app';
+import { createQueryClient } from './lib/query-client';
 
-const ready: Readiness = {
-  status: 'ready',
-  checkedAt: '2026-01-01T10:00:00.000Z',
-  dependencies: [
-    { name: 'mongodb', status: 'up', latencyMs: 3 },
-    { name: 'redis', status: 'up', latencyMs: 1 },
-  ],
-};
-const degraded: Readiness = {
-  ...ready,
-  status: 'degraded',
-  dependencies: [
-    { name: 'mongodb', status: 'down', latencyMs: null },
-    { name: 'redis', status: 'up', latencyMs: 1 },
-  ],
-};
+const user: User = { id: 'u1', displayName: 'Asha', email: 'asha@example.test' };
+const organization = (role: Role): Organization => ({ id: 'o1', name: 'Acme', slug: 'acme', role });
 
-function renderApp(path = '/') {
+type Reply = { status?: number; body?: unknown };
+const signedOut: Reply = { status: 401, body: apiError('NOT_SIGNED_IN', 'Please sign in.') };
+
+function apiError(code: string, message: string, fields?: { path: string; message: string }[]) {
+  return { error: { code, message, requestId: 'test', ...(fields && { fields }) } };
+}
+
+/** Answers each "METHOD /path". A list gives one reply per call and then repeats the last. */
+function stubApi(routes: Record<string, Reply | Reply[]>) {
+  const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    const key = `${init?.method ?? 'GET'} ${url.replace('/api/v1', '')}`;
+    const route = routes[key];
+    if (!route) return Promise.reject(new TypeError(`No reply for ${key}`));
+    const reply = Array.isArray(route) ? (route.length > 1 ? route.shift() : route[0]) : route;
+    const { status = 200, body } = reply ?? {};
+    return Promise.resolve(
+      status === 204 ? new Response(null, { status }) : Response.json(body, { status }),
+    );
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
+
+function renderApp(path: string) {
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={createQueryClient()}>
       <MemoryRouter initialEntries={[path]}>
         <App />
       </MemoryRouter>
@@ -32,42 +42,224 @@ function renderApp(path = '/') {
   );
 }
 
-function stubFetch(...responses: (() => Promise<Response>)[]) {
-  const fetchMock = vi.fn<typeof fetch>();
-  for (const respond of responses) fetchMock.mockImplementationOnce(respond);
-  vi.stubGlobal('fetch', fetchMock);
+function fill(label: string, value: string) {
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
 }
 
-it('shows a loading message while checking', () => {
-  stubFetch(() => new Promise(() => undefined));
-  renderApp();
-  expect(screen.getByText('Checking services…')).toBeInTheDocument();
+const member = (userId: string, displayName: string, role: Role) => ({
+  userId,
+  displayName,
+  email: `${displayName.toLowerCase()}@example.test`,
+  role,
+  joinedAt: '2026-01-01T10:00:00.000Z',
 });
 
-it('shows every service as running', async () => {
-  stubFetch(() => Promise.resolve(Response.json(ready)));
-  renderApp();
-  expect(await screen.findByText('All services are running')).toBeInTheDocument();
-  expect(screen.getAllByText('Running')).toHaveLength(2);
+function stubMembersPage(role: Role) {
+  return stubApi({
+    'GET /auth/me': { body: { user } },
+    'GET /organizations': { body: { organizations: [organization(role)] } },
+    'GET /organizations/o1/members': {
+      body: {
+        members: [member('u1', 'Asha', role), member('u2', 'Ben', 'developer')],
+        nextCursor: null,
+      },
+    },
+    'GET /organizations/o1/invitations': { body: { invitations: [] } },
+    'PATCH /organizations/o1/members/u2': {
+      status: 409,
+      body: apiError('CONFLICT', 'That change was refused.'),
+    },
+  });
+}
+
+describe('signing in', () => {
+  it('asks signed-out visitors to sign in, then continues to their page', async () => {
+    stubApi({
+      'GET /auth/me': signedOut,
+      'POST /auth/login': { body: { user } },
+      'GET /organizations': { body: { organizations: [] } },
+    });
+    renderApp('/account');
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+    fill('Email', 'asha@example.test');
+    fill('Password', 'correct horse battery');
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByRole('heading', { name: 'Your account' })).toBeInTheDocument();
+  });
+
+  it('explains a refused sign-in', async () => {
+    stubApi({
+      'GET /auth/me': signedOut,
+      'POST /auth/login': {
+        status: 401,
+        body: apiError('INVALID_CREDENTIALS', 'The email or password is incorrect.'),
+      },
+    });
+    renderApp('/login');
+    fill('Email', 'asha@example.test');
+    fill('Password', 'wrong');
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('email or password is incorrect');
+  });
+
+  it('validates before sending and shows server errors beside the field', async () => {
+    const message = 'An account with this email already exists.';
+    const fetchMock = stubApi({
+      'GET /auth/me': signedOut,
+      'POST /auth/register': {
+        status: 409,
+        body: apiError('EMAIL_TAKEN', message, [{ path: 'email', message }]),
+      },
+    });
+    renderApp('/register');
+    fill('Name', 'Asha');
+    fill('Email', 'asha@example.test');
+    fill('Password', 'short');
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    await waitFor(() =>
+      expect(screen.getByLabelText('Password')).toHaveAccessibleDescription(
+        'Use at least 12 characters',
+      ),
+    );
+    expect(fetchMock.mock.calls.some(([url]) => url.includes('register'))).toBe(false);
+
+    fill('Password', 'correct horse battery');
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    await waitFor(() =>
+      expect(screen.getByLabelText('Email')).toHaveAccessibleDescription(message),
+    );
+  });
+
+  it('returns to sign-in when the session ends', async () => {
+    stubApi({ 'GET /auth/me': { body: { user } }, 'GET /organizations': signedOut });
+    renderApp('/');
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+  });
 });
 
-it('shows which service is down when the API answers 503', async () => {
-  stubFetch(() => Promise.resolve(Response.json(degraded, { status: 503 })));
-  renderApp();
-  expect(await screen.findByText('Some services are unavailable')).toBeInTheDocument();
-  expect(screen.getByText('MongoDB').closest('li')).toHaveTextContent('Unavailable');
-  expect(screen.getByText('Redis').closest('li')).toHaveTextContent('Running');
+describe('organization pages', () => {
+  it('sends a new user to create an organization', async () => {
+    stubApi({
+      'GET /auth/me': { body: { user } },
+      'GET /organizations': { body: { organizations: [] } },
+    });
+    renderApp('/');
+    expect(
+      await screen.findByRole('heading', { name: 'Create an organization' }),
+    ).toBeInTheDocument();
+  });
+
+  it('gives admins member controls', async () => {
+    stubMembersPage('admin');
+    renderApp('/o/acme');
+    expect(await screen.findByLabelText('Role of Ben')).toHaveValue('developer');
+    expect(screen.getByRole('button', { name: 'Remove Ben' })).toBeInTheDocument();
+    expect(await screen.findByText('Nobody is waiting to join.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Audit log' })).toBeInTheDocument();
+  });
+
+  it('only lets a viewer look around and leave', async () => {
+    stubMembersPage('viewer');
+    renderApp('/o/acme');
+    const ben = (await screen.findByText('Ben')).closest('li');
+    expect(ben && within(ben).queryByRole('button')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Leave' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Role of Ben')).toBeNull();
+    expect(screen.queryByText('Invite someone')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Audit log' })).toBeNull();
+  });
+
+  it('explains a page the role cannot use', async () => {
+    stubMembersPage('developer');
+    renderApp('/o/acme/audit-log');
+    expect(await screen.findByText('You don’t have access to this page')).toBeInTheDocument();
+  });
+
+  it('shows why a role change failed and keeps the old role', async () => {
+    stubMembersPage('admin');
+    renderApp('/o/acme');
+    const select = await screen.findByLabelText('Role of Ben');
+    fireEvent.change(select, { target: { value: 'lead' } });
+    expect(await screen.findByRole('alert')).toHaveTextContent('That change was refused.');
+    expect(select).toHaveValue('developer');
+  });
+
+  it('does not reveal whether an unknown organization exists', async () => {
+    stubMembersPage('admin');
+    renderApp('/o/other');
+    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
+  });
 });
 
-it('recovers from an unreachable API when checking again', async () => {
-  stubFetch(
-    () => Promise.reject(new TypeError('Failed to fetch')),
-    () => Promise.resolve(Response.json(ready)),
-  );
-  renderApp();
-  expect(await screen.findByRole('alert')).toHaveTextContent('The API is not responding');
-  fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
-  expect(await screen.findByText('All services are running')).toBeInTheDocument();
+describe('invitation page', () => {
+  it('explains an invalid link', async () => {
+    stubApi({
+      'GET /auth/me': signedOut,
+      'POST /invitations/preview': {
+        status: 404,
+        body: apiError('INVITATION_NOT_VALID', 'No longer valid.'),
+      },
+    });
+    renderApp('/invite#used');
+    expect(
+      await screen.findByRole('heading', { name: 'This invitation is no longer valid' }),
+    ).toBeInTheDocument();
+  });
+
+  it('asks someone signed in with another email to switch accounts', async () => {
+    stubApi({
+      'GET /auth/me': { body: { user } },
+      'POST /invitations/preview': {
+        body: { organizationName: 'Acme', email: 'ben@example.test', role: 'lead' },
+      },
+    });
+    renderApp('/invite#token');
+    expect(await screen.findByText(/You are signed in as asha@example.test/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Join Acme' })).toBeNull();
+  });
+});
+
+describe('status page', () => {
+  const ready: Readiness = {
+    status: 'ready',
+    checkedAt: '2026-01-01T10:00:00.000Z',
+    dependencies: [
+      { name: 'mongodb', status: 'up', latencyMs: 3 },
+      { name: 'redis', status: 'up', latencyMs: 1 },
+    ],
+  };
+  const degraded: Readiness = {
+    ...ready,
+    status: 'degraded',
+    dependencies: [
+      { name: 'mongodb', status: 'down', latencyMs: null },
+      { name: 'redis', status: 'up', latencyMs: 1 },
+    ],
+  };
+
+  it('shows every service as running', async () => {
+    stubApi({ 'GET /health/ready': { body: ready } });
+    renderApp('/status');
+    expect(screen.getByText('Checking services…')).toBeInTheDocument();
+    expect(await screen.findByText('All services are running')).toBeInTheDocument();
+    expect(screen.getAllByText('Running')).toHaveLength(2);
+  });
+
+  it('shows which service is down when the API answers 503', async () => {
+    stubApi({ 'GET /health/ready': { status: 503, body: degraded } });
+    renderApp('/status');
+    expect(await screen.findByText('Some services are unavailable')).toBeInTheDocument();
+    expect(screen.getByText('MongoDB').closest('li')).toHaveTextContent('Unavailable');
+    expect(screen.getByText('Redis').closest('li')).toHaveTextContent('Running');
+  });
+
+  it('recovers when checking again', async () => {
+    stubApi({ 'GET /health/ready': [{ status: 500, body: null }, { body: ready }] });
+    renderApp('/status');
+    expect(await screen.findByRole('alert')).toHaveTextContent('The API is not responding');
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    expect(await screen.findByText('All services are running')).toBeInTheDocument();
+  });
 });
 
 it('shows a not-found page for unknown addresses', () => {

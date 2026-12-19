@@ -7,10 +7,13 @@
   --color-line: #d5dee5;
   --color-ink: #14293d;
   --color-muted: #51677a;
+  --color-field: #7d90a0;
   --color-brand: #17324d;
+  --color-brand-strong: #0e2236;
   --color-up: #12704f;
   --color-up-soft: #dff3ea;
   --color-down: #a3302b;
+  --color-down-strong: #842521;
   --color-down-soft: #fbe6e4;
 }
 

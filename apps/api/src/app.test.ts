@@ -2,16 +2,22 @@ import { errorResponseSchema, readinessSchema } from '@devsync/shared';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createApp } from './app.js';
+import { loadConfig } from './config.js';
 import { createLogger } from './logger.js';
 import type { DependencyProbe } from './modules/health/health.service.js';
 
+const config = loadConfig({
+  NODE_ENV: 'test',
+  MONGODB_URI: 'mongodb://unused',
+  REDIS_URL: 'redis://unused',
+});
 const up = () => Promise.resolve();
 const down = () => Promise.reject(new Error('connect ECONNREFUSED secret-host:27017'));
 
 function setup(probes: DependencyProbe[] = []) {
   const logs: string[] = [];
   const logger = createLogger('info', { write: (line) => void logs.push(line) });
-  return { app: createApp({ logger, probes }), logs };
+  return { app: createApp({ config, logger, probes }), logs };
 }
 
 describe('health endpoints', () => {
