@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Button } from '../../components/button';
 import { ConfirmDialog } from '../../components/confirm-dialog';
-import { ErrorNotice, LoadError, LoadingRows } from '../../components/feedback';
+import { ErrorNotice } from '../../components/feedback';
+import { PagedList } from '../../components/paged-list';
 import { errorMessage } from '../../lib/api-client';
 import { formatDate } from '../../lib/dates';
 import { roleLabels } from '../../lib/roles';
@@ -20,31 +21,15 @@ export function MembersPage() {
     <>
       <h1 className="text-2xl font-semibold">Members</h1>
       <div className="mt-6">
-        {members.data ? (
-          <>
-            <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
-              {members.data.pages
-                .flatMap((page) => page.members)
-                .map((member) => (
-                  <MemberRow key={member.userId} member={member} canManage={canManage} />
-                ))}
-            </ul>
-            {members.hasNextPage && (
-              <Button
-                variant="secondary"
-                className="mt-4"
-                disabled={members.isFetchingNextPage}
-                onClick={() => void members.fetchNextPage()}
-              >
-                Show more members
-              </Button>
-            )}
-          </>
-        ) : members.error ? (
-          <LoadError error={members.error} onRetry={() => void members.refetch()} />
-        ) : (
-          <LoadingRows label="Loading members" />
-        )}
+        <PagedList
+          query={members}
+          items={(page) => page.members}
+          loadingLabel="Loading members"
+          moreLabel="Show more members"
+          empty="No members yet."
+        >
+          {(member) => <MemberRow key={member.userId} member={member} canManage={canManage} />}
+        </PagedList>
       </div>
       {canManage && <InvitationsSection />}
     </>
