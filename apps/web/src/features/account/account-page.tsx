@@ -7,12 +7,14 @@ import { TextField } from '../../components/field';
 import { showServerErrors } from '../../lib/form-errors';
 import { useChangePassword, useUpdateProfile } from '../auth/auth-api';
 import { useUser } from '../auth/auth-guards';
+import { AccountLinkSection } from '../github/account-link-section';
 
 export function AccountPage() {
   return (
     <div className="max-w-md">
       <h1 className="text-2xl font-semibold">Your account</h1>
       <ProfileForm />
+      <AccountLinkSection />
       <PasswordForm />
     </div>
   );

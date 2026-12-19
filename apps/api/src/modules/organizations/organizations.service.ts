@@ -10,11 +10,11 @@ import type { TenantContext } from './tenant.middleware.js';
 const MAX_ORGANIZATIONS_LISTED = 100;
 
 export function toOrganization(
-  organization: Pick<OrganizationRecord, '_id' | 'name' | 'slug'>,
+  organization: Pick<OrganizationRecord, '_id' | 'name' | 'slug' | 'isDemo'>,
   role: MembershipRecord['role'],
 ): Organization {
-  const { _id, name, slug } = organization;
-  return { id: _id.toString(), name, slug, role };
+  const { _id, name, slug, isDemo } = organization;
+  return { id: _id.toString(), name, slug, isDemo, role };
 }
 
 export async function listOrganizations(user: AuthContext['user']): Promise<Organization[]> {

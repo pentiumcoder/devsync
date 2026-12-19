@@ -86,7 +86,9 @@ describe('login', () => {
 
   it('limits repeated failures', async () => {
     const limited = createApp({
-      config: { NODE_ENV: 'test', AUTH_RATE_LIMIT: 2, TRUST_PROXY: 0 },
+      config: { NODE_ENV: 'test', AUTH_RATE_LIMIT: 2, TRUST_PROXY: 0, github: null },
+      github: null,
+      jobs: api.jobs,
       logger: createLogger('silent'),
       probes: [],
     });

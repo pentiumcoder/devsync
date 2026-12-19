@@ -53,3 +53,13 @@ jobs:
         with:
           name: playwright-report
           path: playwright-report
+
+  image:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose --profile app up -d --build --wait
+      - run: curl --fail --silent http://127.0.0.1:4000/api/v1/health/ready
+      - run: docker compose exec -T app node dist/demo/seed.js

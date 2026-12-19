@@ -10,11 +10,15 @@ export const auditActionSchema = z.enum([
   'member.left',
   'invitation.created',
   'invitation.revoked',
+  'github.connected',
+  'github.disconnected',
+  'repository.tracked',
+  'repository.untracked',
 ]);
 
 /** The only extra facts an entry may hold, so nothing sensitive can be logged by accident. */
 export const auditDetailsSchema = z.object({
-  /** The person or organization affected, as named at the time. */
+  /** The person, organization or repository affected, as named at the time. */
   subject: z.string().optional(),
   role: roleSchema.optional(),
   previousRole: roleSchema.optional(),

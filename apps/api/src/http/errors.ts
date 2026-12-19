@@ -23,6 +23,11 @@ export function forbidden(): AppError {
   return new AppError(403, 'FORBIDDEN', 'You do not have permission to do this.');
 }
 
+/** For operations that need GitHub on a server without GitHub App credentials. */
+export function githubNotConfigured(): AppError {
+  return new AppError(503, 'GITHUB_NOT_CONFIGURED', 'GitHub is not set up on this server yet.');
+}
+
 export const notFoundHandler: RequestHandler = () => {
   throw notFound();
 };

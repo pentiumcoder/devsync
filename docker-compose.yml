@@ -37,6 +37,30 @@ services:
       timeout: 3s
       retries: 20
 
+  # The whole app in one container: docker compose --profile app up --build
+  app:
+    profiles: [app]
+    build: .
+    init: true
+    # Settings for GitHub come from here. The ones below always win.
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Plain http on this computer cannot use the secure cookies of production.
+      NODE_ENV: development
+      HOST: 0.0.0.0
+      PORT: '4000'
+      MONGODB_URI: mongodb://mongodb:27017/devsync?directConnection=true
+      REDIS_URL: redis://redis:6379
+    ports:
+      - '127.0.0.1:4000:4000'
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
 volumes:
   mongodb-data:
   redis-data:

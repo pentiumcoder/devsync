@@ -22,5 +22,13 @@ export function describeEntry({ action, actorName, details }: AuditEntry): strin
       return `${actorName} invited ${subject} as ${label(role)}`;
     case 'invitation.revoked':
       return `${actorName} revoked the invitation for ${subject}`;
+    case 'github.connected':
+      return `${actorName} connected the GitHub account ${subject}`;
+    case 'github.disconnected':
+      return `${actorName} disconnected the GitHub account ${subject}`;
+    case 'repository.tracked':
+      return `${actorName} started tracking ${subject}`;
+    case 'repository.untracked':
+      return `${actorName} stopped tracking ${subject}`;
   }
 }

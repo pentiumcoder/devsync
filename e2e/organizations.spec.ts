@@ -1,45 +1,20 @@
-import { randomUUID } from 'node:crypto';
-import { expect, test, type Browser, type Page } from '@playwright/test';
-
-const PASSWORD = 'correct horse battery';
-const uniqueEmail = (name: string) => `${name}-${randomUUID().slice(0, 8)}@example.test`;
-
-async function register(page: Page, name: string, email: string) {
-  await page.goto('/register');
-  await fillRegistration(page, name, email);
-}
-
-async function fillRegistration(page: Page, name: string, email: string) {
-  await page.getByLabel('Name').fill(name);
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(PASSWORD);
-  await page.getByRole('button', { name: 'Create account' }).click();
-}
-
-async function createOrganization(page: Page, name: string) {
-  await page.getByLabel('Organization name').fill(name);
-  await page.getByRole('button', { name: 'Create organization' }).click();
-  await expect(page.getByRole('heading', { name: 'Members' })).toBeVisible();
-}
-
-async function expectNoSidewaysScrolling(page: Page) {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-  expect(overflow).toBe(0);
-}
-
-/** A separate browser profile, as if on another person's computer. */
-async function newPerson(browser: Browser): Promise<Page> {
-  return (await browser.newContext()).newPage();
-}
+import { expect, test } from '@playwright/test';
+import {
+  createOrganization,
+  expectNoSidewaysScrolling,
+  fillRegistration,
+  newPerson,
+  PASSWORD,
+  register,
+  uniqueEmail,
+} from './helpers.js';
 
 test('register, sign out and sign back in', async ({ page }) => {
   const email = uniqueEmail('asha');
   await register(page, 'Asha', email);
   await createOrganization(page, 'Session Co');
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Members' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
@@ -59,6 +34,7 @@ test('invite someone, change their role and remove them', async ({ page, browser
   await register(page, 'Asha', uniqueEmail('asha'));
   await createOrganization(page, 'Team Co');
 
+  await page.getByRole('link', { name: 'Members' }).click();
   const benEmail = uniqueEmail('ben');
   await page.getByLabel('Their email').fill(benEmail);
   await page.getByRole('button', { name: 'Create invitation link' }).click();
@@ -72,7 +48,7 @@ test('invite someone, change their role and remove them', async ({ page, browser
   await expect(ben.getByLabel('Email')).toHaveValue(benEmail);
   await fillRegistration(ben, 'Ben', benEmail);
   await ben.getByRole('button', { name: 'Join Team Co' }).click();
-  await expect(ben.getByRole('heading', { name: 'Members' })).toBeVisible();
+  await expect(ben.getByRole('heading', { name: 'Overview' })).toBeVisible();
   await expect(ben.getByRole('link', { name: 'Audit log' })).toHaveCount(0);
 
   await page.reload();
@@ -116,10 +92,12 @@ test('switching organizations replaces what is shown', async ({ page }) => {
   await createOrganization(page, 'First Co');
   await page.getByRole('combobox', { name: 'Organization' }).selectOption('New organization…');
   await createOrganization(page, 'Second Co');
-  await page.getByLabel('Their email').fill('draft@example.test');
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await page.getByLabel('Organization name').fill('Half-typed');
 
   await page.getByRole('combobox', { name: 'Organization' }).selectOption('First Co');
   await expect(page.getByRole('main')).toContainText('First Co');
   await expect(page.getByRole('main')).not.toContainText('Second Co');
-  await expect(page.getByLabel('Their email')).toHaveValue('');
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(page.getByLabel('Organization name')).toHaveValue('First Co');
 });

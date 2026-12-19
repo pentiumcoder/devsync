@@ -3,6 +3,7 @@ import { AppLayout } from '../../components/app-layout';
 import { errorMessage } from '../../lib/api-client';
 import { useLogout } from '../auth/auth-api';
 import { useUser } from '../auth/auth-guards';
+import { NotificationsLink } from '../notifications/notifications-link';
 import { useOrganizations } from './organizations-api';
 
 const NEW_ORGANIZATION = 'new';
@@ -16,6 +17,7 @@ export function UserLayout() {
       header={
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 sm:gap-x-5">
           <OrganizationSwitcher />
+          <NotificationsLink />
           <Link
             to="/account"
             className="rounded-sm underline-offset-4 hover:underline focus-visible:outline-white"

@@ -26,7 +26,8 @@ afterEach(async () => {
 
 async function start(overrides: Partial<typeof env> = {}) {
   server = await startServer(loadConfig({ ...env, ...overrides }), createLogger('silent'));
-  return server;
+  if (!server.url) throw new Error('The server is not listening');
+  return { ...server, url: server.url };
 }
 
 async function getReadiness(url: string) {

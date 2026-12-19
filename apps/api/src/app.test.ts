@@ -11,13 +11,18 @@ const config = loadConfig({
   MONGODB_URI: 'mongodb://unused',
   REDIS_URL: 'redis://unused',
 });
+const idleJobs = {
+  enqueue: () => Promise.resolve(),
+  startSchedules: () => Promise.resolve(),
+  close: () => Promise.resolve(),
+};
 const up = () => Promise.resolve();
 const down = () => Promise.reject(new Error('connect ECONNREFUSED secret-host:27017'));
 
 function setup(probes: DependencyProbe[] = []) {
   const logs: string[] = [];
   const logger = createLogger('info', { write: (line) => void logs.push(line) });
-  return { app: createApp({ config, logger, probes }), logs };
+  return { app: createApp({ config, logger, probes, github: null, jobs: idleJobs }), logs };
 }
 
 describe('health endpoints', () => {

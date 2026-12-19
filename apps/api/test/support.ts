@@ -2,8 +2,10 @@ import { randomUUID } from 'node:crypto';
 import {
   createdInvitationSchema,
   organizationResponseSchema,
+  repositoryPageSchema,
   userResponseSchema,
   type Organization,
+  type Repository,
   type Role,
   type User,
 } from '@devsync/shared';
@@ -13,6 +15,10 @@ import { loadConfig } from '../src/config.js';
 import { startMongo } from '../src/infrastructure/mongo.js';
 import mongoose from '../src/infrastructure/mongoose.js';
 import { createLogger } from '../src/logger.js';
+import { GitHubClient } from '../src/modules/github/github-client.js';
+import { createJobHandlers } from '../src/modules/jobs/job-handlers.js';
+import type { Job, JobQueue } from '../src/modules/jobs/job-queue.js';
+import type { FakeAccount, FakeGitHub } from './fake-github.js';
 
 const baseUri =
   process.env.TEST_MONGODB_URI ?? 'mongodb://127.0.0.1:27018/devsync_test?directConnection=true';
@@ -25,23 +31,61 @@ export interface SignedInUser {
   user: User;
 }
 
-/** Runs the API against a throwaway database, which `close` deletes. */
-export async function startTestApi({ authRateLimit = 1000 } = {}) {
+export function testDatabaseUri(): string {
   const uri = new URL(baseUri);
   uri.pathname = `/devsync_test_${randomUUID().slice(0, 8)}`;
+  return uri.href;
+}
+
+/** Holds jobs until a test runs them, so that tests control the timing. */
+export interface ManualJobs extends JobQueue {
+  waiting: Job[];
+  /** Runs every waiting job, and the jobs that those add. */
+  runAll: () => Promise<void>;
+}
+
+function createManualJobs(github: GitHubClient | null): ManualJobs {
+  const jobs: ManualJobs = {
+    waiting: [],
+    enqueue: (job) => {
+      jobs.waiting.push(job);
+      return Promise.resolve();
+    },
+    runAll: async () => {
+      for (let job = jobs.waiting.shift(); job; job = jobs.waiting.shift()) await handlers.run(job);
+    },
+    startSchedules: () => Promise.resolve(),
+    close: () => Promise.resolve(),
+  };
+  const handlers = createJobHandlers(github, jobs);
+  return jobs;
+}
+
+interface TestApiOptions {
+  authRateLimit?: number;
+  fakeGitHub?: FakeGitHub;
+}
+
+/** Runs the API against a throwaway database, which `close` deletes. */
+export async function startTestApi({ authRateLimit = 1000, fakeGitHub }: TestApiOptions = {}) {
   const config = loadConfig({
     NODE_ENV: 'test',
-    MONGODB_URI: uri.href,
+    MONGODB_URI: testDatabaseUri(),
     REDIS_URL: 'redis://unused',
     AUTH_RATE_LIMIT: String(authRateLimit),
+    ...fakeGitHub?.env,
   });
   const logger = createLogger('silent');
   const mongo = startMongo(config.MONGODB_URI, logger);
   await mongo.started;
-  const app = createApp({ config, logger, probes: [] });
+  const github = config.github && new GitHubClient(config.github);
+  const jobs = createManualJobs(github);
+  const app = createApp({ config, logger, probes: [], github, jobs });
 
   return {
     app,
+    jobs,
+    github,
     close: async () => {
       await mongoose.connection.dropDatabase();
       await mongo.close();
@@ -98,4 +142,54 @@ export async function invite(
 
 export function errorCode(response: { body: unknown }): string {
   return (response.body as { error: { code: string } }).error.code;
+}
+
+// ---------------------------------------------------------------- GitHub
+
+/** Presses the button and comes back from GitHub. Returns the page that opens next. */
+export async function visitGitHub(
+  { agent }: SignedInUser,
+  fake: FakeGitHub,
+  as: FakeAccount,
+  startPath: string,
+): Promise<string> {
+  const start = await agent.post(startPath).expect(200);
+  const state = new URL((start.body as { url: string }).url).searchParams.get('state') ?? '';
+  const query = new URLSearchParams({ state, code: fake.signInCode(as) });
+  const callback = await agent.get(`/api/v1/github/callback?${query.toString()}`).expect(303);
+  return callback.headers.location ?? '';
+}
+
+export const linkGitHub = (user: SignedInUser, fake: FakeGitHub, as: FakeAccount) =>
+  visitGitHub(user, fake, as, '/api/v1/github/link');
+
+/** Connects an installation and tracks all its repositories, with the jobs run. */
+export async function connectAndTrack(
+  api: TestApi,
+  admin: SignedInUser,
+  organizationId: string,
+  fake: FakeGitHub,
+  { as, installationId }: { as: FakeAccount; installationId: number },
+): Promise<Repository[]> {
+  const base = `/api/v1/organizations/${organizationId}`;
+  const page = await visitGitHub(admin, fake, as, `${base}/github/connect`);
+  const signInId = page.split('/').at(-1);
+  await admin.agent.post(`${base}/github/connect/${signInId}`).send({ installationId }).expect(204);
+  await api.jobs.runAll();
+  for (const { id } of await listRepositories(admin, organizationId)) {
+    await admin.agent.patch(`${base}/repositories/${id}`).send({ isTracked: true }).expect(200);
+  }
+  await api.jobs.runAll();
+  return listRepositories(admin, organizationId);
+}
+
+export async function listRepositories(
+  { agent }: SignedInUser,
+  organizationId: string,
+  query = '',
+): Promise<Repository[]> {
+  const response = await agent
+    .get(`/api/v1/organizations/${organizationId}/repositories${query}`)
+    .expect(200);
+  return repositoryPageSchema.parse(response.body).repositories;
 }

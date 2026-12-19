@@ -17,6 +17,7 @@
     "test": "vitest run --project api --project web",
     "test:integration": "vitest run --project integration",
     "test:e2e": "playwright test",
+    "demo:seed": "pnpm --filter @devsync/api demo:seed",
     "services:up": "docker compose up -d --wait",
     "services:down": "docker compose down"
   },

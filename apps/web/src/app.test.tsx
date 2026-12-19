@@ -1,4 +1,4 @@
-import type { Organization, Readiness, Role, User } from '@devsync/shared';
+import type { Dashboard, Notification, Organization, Readiness, Role, User } from '@devsync/shared';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
@@ -6,8 +6,19 @@ import { describe, expect, it, vi } from 'vitest';
 import { App } from './app';
 import { createQueryClient } from './lib/query-client';
 
-const user: User = { id: 'u1', displayName: 'Asha', email: 'asha@example.test' };
-const organization = (role: Role): Organization => ({ id: 'o1', name: 'Acme', slug: 'acme', role });
+const user: User = {
+  id: 'u1',
+  displayName: 'Asha',
+  email: 'asha@example.test',
+  githubLogin: null,
+};
+const organization = (role: Role): Organization => ({
+  id: 'o1',
+  name: 'Acme',
+  slug: 'acme',
+  isDemo: false,
+  role,
+});
 
 type Reply = { status?: number; body?: unknown };
 const signedOut: Reply = { status: 401, body: apiError('NOT_SIGNED_IN', 'Please sign in.') };
@@ -151,7 +162,7 @@ describe('organization pages', () => {
 
   it('gives admins member controls', async () => {
     stubMembersPage('admin');
-    renderApp('/o/acme');
+    renderApp('/o/acme/members');
     expect(await screen.findByLabelText('Role of Ben')).toHaveValue('developer');
     expect(screen.getByRole('button', { name: 'Remove Ben' })).toBeInTheDocument();
     expect(await screen.findByText('Nobody is waiting to join.')).toBeInTheDocument();
@@ -160,7 +171,7 @@ describe('organization pages', () => {
 
   it('only lets a viewer look around and leave', async () => {
     stubMembersPage('viewer');
-    renderApp('/o/acme');
+    renderApp('/o/acme/members');
     const ben = (await screen.findByText('Ben')).closest('li');
     expect(ben && within(ben).queryByRole('button')).toBeNull();
     expect(screen.getByRole('button', { name: 'Leave' })).toBeInTheDocument();
@@ -177,7 +188,7 @@ describe('organization pages', () => {
 
   it('shows why a role change failed and keeps the old role', async () => {
     stubMembersPage('admin');
-    renderApp('/o/acme');
+    renderApp('/o/acme/members');
     const select = await screen.findByLabelText('Role of Ben');
     fireEvent.change(select, { target: { value: 'lead' } });
     expect(await screen.findByRole('alert')).toHaveTextContent('That change was refused.');
@@ -188,6 +199,143 @@ describe('organization pages', () => {
     stubMembersPage('admin');
     renderApp('/o/other');
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
+  });
+});
+
+const emptyDashboard: Dashboard = {
+  trackedRepositories: 0,
+  failedSyncs: 0,
+  oldestSyncAt: null,
+  openPullRequests: 0,
+  awaitingReview: 0,
+  recentRuns: { succeeded: 0, failed: 0 },
+  latestPullRequests: [],
+  latestFailedRuns: [],
+};
+
+function stubOrganization(role: Role, routes: Record<string, Reply | Reply[]>) {
+  return stubApi({
+    'GET /auth/me': { body: { user } },
+    'GET /organizations': { body: { organizations: [organization(role)] } },
+    'GET /notifications/unread-count': { body: { count: 0 } },
+    'GET /organizations/o1/repositories?tracked=true&limit=100': {
+      body: { repositories: [], nextCursor: null },
+    },
+    ...routes,
+  });
+}
+
+describe('overview', () => {
+  it('guides an admin of an empty organization', async () => {
+    stubOrganization('admin', { 'GET /organizations/o1/dashboard': { body: emptyDashboard } });
+    renderApp('/o/acme');
+    expect(await screen.findByRole('link', { name: 'Connect GitHub' })).toBeInTheDocument();
+  });
+
+  it('works out the success rate and says what it counts', async () => {
+    stubOrganization('viewer', {
+      'GET /organizations/o1/dashboard': {
+        body: {
+          ...emptyDashboard,
+          trackedRepositories: 2,
+          failedSyncs: 1,
+          recentRuns: { succeeded: 2, failed: 1 },
+        },
+      },
+    });
+    renderApp('/o/acme');
+    expect(await screen.findByText('67%')).toBeInTheDocument();
+    expect(screen.getByText(/2 of 3 runs/)).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('1 repository could not be synced');
+  });
+
+  it('does not invent a success rate without runs', async () => {
+    stubOrganization('viewer', {
+      'GET /organizations/o1/dashboard': { body: { ...emptyDashboard, trackedRepositories: 1 } },
+    });
+    renderApp('/o/acme');
+    expect(await screen.findByText('None yet')).toBeInTheDocument();
+    expect(screen.queryByText(/%/)).toBeNull();
+  });
+});
+
+describe('pull request filters', () => {
+  it('come from the address and change the request', async () => {
+    const empty = { body: { pullRequests: [], nextCursor: null } };
+    const fetchMock = stubOrganization('viewer', {
+      'GET /organizations/o1/pull-requests?state=open': empty,
+      'GET /organizations/o1/pull-requests?state=open&review=approved': empty,
+      'GET /organizations/o1/pull-requests': empty,
+    });
+    renderApp('/o/acme/pull-requests?state=open');
+    expect(await screen.findByText('No pull requests match these filters.')).toBeInTheDocument();
+    expect(screen.getByLabelText('State')).toHaveValue('open');
+    fireEvent.change(screen.getByLabelText('Review'), { target: { value: 'approved' } });
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.map(([url]) => url)).toContain(
+        '/api/v1/organizations/o1/pull-requests?state=open&review=approved',
+      ),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(await screen.findByText(/No pull requests yet/)).toBeInTheDocument();
+  });
+});
+
+describe('GitHub page', () => {
+  it('explains when the server has no GitHub App', async () => {
+    stubOrganization('admin', {
+      'GET /organizations/o1/github': { body: { isConfigured: false, connections: [] } },
+    });
+    renderApp('/o/acme/github');
+    expect(await screen.findByText(/GitHub is not set up on this server/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Connect GitHub' })).toBeNull();
+  });
+
+  it('explains a cancelled sign-in', async () => {
+    stubOrganization('admin', {
+      'GET /organizations/o1/github': { body: { isConfigured: true, connections: [] } },
+    });
+    renderApp('/o/acme/github?github=cancelled');
+    expect(await screen.findByRole('alert')).toHaveTextContent('You cancelled on GitHub');
+  });
+});
+
+describe('notifications page', () => {
+  it('shows unread ones in the header and marks them as read', async () => {
+    const notification: Notification = {
+      id: 'n1',
+      type: 'workflow_failed',
+      organizationSlug: 'acme',
+      details: {
+        repositoryName: 'acme/app',
+        title: 'CI',
+        targetId: 'r1',
+        number: 7,
+        actorLogin: null,
+        branch: 'main',
+      },
+      isRead: false,
+      createdAt: '2026-01-01T10:00:00.000Z',
+    };
+    const page = (isRead: boolean) => ({
+      body: { notifications: [{ ...notification, isRead }], nextCursor: null },
+    });
+    stubOrganization('viewer', {
+      'GET /notifications/unread-count': [{ body: { count: 1 } }, { body: { count: 0 } }],
+      'GET /notifications': [page(false), page(true)],
+      'PATCH /notifications/n1/read': { status: 204 },
+    });
+    renderApp('/notifications');
+    expect(
+      await screen.findByRole('link', { name: 'Notifications, 1 unread' }),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Unread: CI failed on main' })).toHaveAttribute(
+      'href',
+      '/o/acme/workflow-runs/r1',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as read: CI failed on main' }));
+    expect(await screen.findByRole('link', { name: 'CI failed on main' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Mark all as read' })).toBeNull();
   });
 });
 

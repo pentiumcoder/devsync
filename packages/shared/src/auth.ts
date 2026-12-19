@@ -34,7 +34,13 @@ export const changePasswordSchema = z.object({
   newPassword: newPasswordSchema,
 });
 
-export const userSchema = z.object({ id: z.string(), displayName: z.string(), email: z.string() });
+export const userSchema = z.object({
+  id: z.string(),
+  displayName: z.string(),
+  email: z.string(),
+  /** Set once the user has proved which GitHub account is theirs. */
+  githubLogin: z.string().nullable(),
+});
 export const userResponseSchema = z.object({ user: userSchema });
 
 export type RegisterInput = z.infer<typeof registerSchema>;

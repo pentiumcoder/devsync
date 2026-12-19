@@ -16,7 +16,7 @@ import { UserModel, type UserRecord } from './user.model.js';
 export const SESSION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface AuthContext {
-  user: Pick<UserRecord, '_id' | 'displayName' | 'email'>;
+  user: Pick<UserRecord, '_id' | 'displayName' | 'email' | 'githubUserId' | 'githubLogin'>;
   sessionId: Types.ObjectId;
 }
 
@@ -29,7 +29,12 @@ interface SignedIn {
 const placeholderHash = hash(createSecretToken());
 
 export function toUser(user: AuthContext['user']): User {
-  return { id: user._id.toString(), displayName: user.displayName, email: user.email };
+  return {
+    id: user._id.toString(),
+    displayName: user.displayName,
+    email: user.email,
+    githubLogin: user.githubLogin ?? null,
+  };
 }
 
 export async function register(input: RegisterInput): Promise<SignedIn> {

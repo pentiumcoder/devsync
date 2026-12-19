@@ -11,7 +11,12 @@ interface OrganizationContext {
 }
 
 const pages: { to: string; label: string; permission: Permission }[] = [
+  { to: '.', label: 'Overview', permission: 'repositories:read' },
+  { to: 'pull-requests', label: 'Pull requests', permission: 'repositories:read' },
+  { to: 'workflow-runs', label: 'Workflow runs', permission: 'repositories:read' },
+  { to: 'repositories', label: 'Repositories', permission: 'repositories:read' },
   { to: 'members', label: 'Members', permission: 'members:read' },
+  { to: 'github', label: 'GitHub', permission: 'integrations:manage' },
   { to: 'audit-log', label: 'Audit log', permission: 'audit:read' },
   { to: 'settings', label: 'Settings', permission: 'organization:update' },
 ];
@@ -33,14 +38,23 @@ export function OrganizationLayout() {
   return (
     <>
       <p className="text-lg font-semibold">{organization.name}</p>
-      <nav aria-label="Organization" className="mt-3 flex gap-6 border-b border-line">
+      {organization.isDemo && (
+        <p className="mt-2 rounded-md bg-busy-soft px-4 py-2.5 text-busy">
+          This is sample data for trying DevSync. None of it is real.
+        </p>
+      )}
+      <nav
+        aria-label="Organization"
+        className="mt-3 flex gap-6 overflow-x-auto border-b border-line"
+      >
         {pages
           .filter(({ permission }) => can(organization.role, permission))
           .map(({ to, label }) => (
             <NavLink
               key={to}
               to={to}
-              className="-mb-px border-b-2 border-transparent py-2 text-muted hover:text-ink aria-[current=page]:border-brand aria-[current=page]:font-medium aria-[current=page]:text-ink"
+              end={to === '.'}
+              className="border-b-2 border-transparent px-0.5 py-2 whitespace-nowrap text-muted -outline-offset-2 hover:text-ink aria-[current=page]:border-brand aria-[current=page]:font-medium aria-[current=page]:text-ink"
             >
               {label}
             </NavLink>

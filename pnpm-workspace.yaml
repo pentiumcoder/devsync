@@ -2,6 +2,8 @@ packages:
   - apps/*
   - packages/*
 
-# esbuild works without its install script, so no dependency needs to run one.
+# These work without their install scripts, so no dependency needs to run one.
 allowBuilds:
   esbuild: false
+  msgpackr-extract: false
+  '@scarf/scarf': false

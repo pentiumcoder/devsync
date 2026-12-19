@@ -8,6 +8,8 @@ export const organizationInputSchema = z.object({
 
 export const organizationSchema = z.object({
   id: z.string(),
+  /** True when the organization holds made-up sample data instead of real GitHub data. */
+  isDemo: z.boolean(),
   name: z.string(),
   slug: z.string(),
   /** The signed-in user's role in this organization. */
@@ -15,15 +17,6 @@ export const organizationSchema = z.object({
 });
 export const organizationResponseSchema = z.object({ organization: organizationSchema });
 export const organizationListSchema = z.object({ organizations: z.array(organizationSchema) });
-
-/** Page by passing the previous `nextCursor`. It is null on the last page. */
-export const pageQuerySchema = z.object({
-  cursor: z
-    .string()
-    .regex(/^[0-9a-f]{24}$/)
-    .optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(50),
-});
 
 export const memberSchema = z.object({
   userId: z.string(),
@@ -61,7 +54,6 @@ export const invitationPreviewSchema = z.object({
 
 export type OrganizationInput = z.infer<typeof organizationInputSchema>;
 export type Organization = z.infer<typeof organizationSchema>;
-export type PageQuery = z.infer<typeof pageQuerySchema>;
 export type Member = z.infer<typeof memberSchema>;
 export type MemberPage = z.infer<typeof memberPageSchema>;
 export type InvitationInput = z.infer<typeof invitationInputSchema>;
