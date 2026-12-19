@@ -179,9 +179,6 @@ check that it can serve requests.
 
 ## AI development experience
 
-Most of this project was written with Claude Code, which also suggested the prompts and reviewed the
-results for the Code0 tasks below.
-
 ### Code0
 
 Code0 was used with Claude as its AI provider.
@@ -195,8 +192,7 @@ Code0 was used with Claude as its AI provider.
 2. **Understanding the webhook flow.** Code0 traced a GitHub webhook from arrival to notification and
    named the files involved. Most of it was right. Checking its answer against
    [job-queue.ts](apps/api/src/modules/jobs/job-queue.ts) showed that it had one schedule wrong: lost
-   work is recovered every minute, not every hour. A review with Claude Code found three smaller
-   mistakes, such as a claim that two jobs could never process the same event at once. No code was
+   work is recovered every minute, not every hour. No code was
    changed.
 
 3. **Refactoring the Members page.** Code0 moved
