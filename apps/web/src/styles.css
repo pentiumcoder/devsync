@@ -1,0 +1,25 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --color-canvas: #f3f6f8;
+  --color-surface: #ffffff;
+  --color-line: #d5dee5;
+  --color-ink: #14293d;
+  --color-muted: #51677a;
+  --color-brand: #17324d;
+  --color-up: #12704f;
+  --color-up-soft: #dff3ea;
+  --color-down: #a3302b;
+  --color-down-soft: #fbe6e4;
+}
+
+@layer base {
+  body {
+    @apply bg-canvas font-sans text-ink antialiased;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-brand;
+  }
+}

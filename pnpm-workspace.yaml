@@ -1,0 +1,7 @@
+packages:
+  - apps/*
+  - packages/*
+
+# esbuild works without its install script, so no dependency needs to run one.
+allowBuilds:
+  esbuild: false
