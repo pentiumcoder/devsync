@@ -20,12 +20,6 @@ It is a full-stack TypeScript application built with MongoDB, Express, React and
 - **Notifications** about requested reviews, reviews and merges of your pull requests, and failures
 - **Stays current** through GitHub webhooks, with an hourly sync in case one is missed
 
-|                          Pull request                           |                        Workflow runs                         |
-| :-------------------------------------------------------------: | :----------------------------------------------------------: |
-| ![Pull request with reviews](docs/screenshots/pull-request.png) | ![List of workflow runs](docs/screenshots/workflow-runs.png) |
-
-The screenshots show the built-in sample data.
-
 ### Roles
 
 | Action                                            | Admin | Team lead | Developer | Viewer |
@@ -39,6 +33,14 @@ The screenshots show the built-in sample data.
 Developer and Viewer have the same access for now. Private repositories are only shown to members
 who can read them on GitHub, whatever their role. An organization always keeps at least one admin.
 
+## Screenshots
+
+These show the built-in sample data. The overview page is at the top of this file.
+
+|                          Pull request                           |                        Workflow runs                         |
+| :-------------------------------------------------------------: | :----------------------------------------------------------: |
+| ![Pull request with reviews](docs/screenshots/pull-request.png) | ![List of workflow runs](docs/screenshots/workflow-runs.png) |
+
 ## Technologies
 
 - **Web:** React, Vite, Tailwind CSS, TanStack Query, React Router, React Hook Form
@@ -47,9 +49,27 @@ who can read them on GitHub, whatever their role. An organization always keeps a
 - **Testing:** Vitest, Testing Library, Supertest, Playwright
 - **Tools:** TypeScript in strict mode, pnpm, ESLint, Prettier, Docker, GitHub Actions
 
-## Setup
+## Setup and installation
 
-You need Docker. For development you also need Node.js 22.22.2 or newer.
+You need [Docker](https://www.docker.com/products/docker-desktop/). For development you also need
+Node.js 22.22.2 or newer.
+
+```sh
+git clone https://github.com/pentiumcoder/devsync.git
+cd devsync
+```
+
+That is all you need to try it. For development, also run:
+
+```sh
+corepack enable
+pnpm install
+cp .env.example .env
+```
+
+If `corepack enable` needs administrator rights you don't have, use `npm install -g pnpm` instead.
+
+## Running the application
 
 ### Just try it
 
@@ -64,16 +84,12 @@ Open http://127.0.0.1:4000 and sign in with `demo@example.test` and the password
 ### Develop
 
 ```sh
-corepack enable
-pnpm install
-cp .env.example .env
 pnpm services:up
 pnpm demo:seed
 pnpm dev
 ```
 
-Open http://127.0.0.1:5173 and sign in with the sample account above, or create your own. If
-`corepack enable` needs administrator rights you don't have, use `npm install -g pnpm` instead.
+Open http://127.0.0.1:5173 and sign in with the sample account above, or create your own.
 
 MongoDB uses port 27018 and Redis uses port 6380, so they do not clash with servers you may already
 have. Stop the app container first if it is running, because both use port 4000.
@@ -179,9 +195,11 @@ check that it can serve requests.
 
 ## AI development experience
 
-### Code0
+Claude and ChatGPT were used during development, including for planning and design. The Code0
+extension for VS Code was used, with Claude as its AI provider, to test, understand and refactor the
+code.
 
-Code0 was used with Claude as its AI provider.
+### Tasks done with Code0
 
 1. **Testing role permissions.** Code0 wrote the 39 tests in
    [roles.integration.test.ts](apps/api/test/roles.integration.test.ts), which check every
